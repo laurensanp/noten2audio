@@ -28,4 +28,7 @@ assert "Tempo" in lauf("--tempo", "0").stderr
 with tempfile.TemporaryDirectory() as d:  # Kurzbefehl baut und enthält keinen Zugangscode
     r = subprocess.run([sys.executable, str(HIER / "kurzbefehl.py"), f"{d}/k.shortcut"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+sys.path.insert(0, str(HIER))
+from noten2audio import synth  # noqa: E402
+assert synth([(60, 0, .7, False, False), (60, 1, .7, False, False)], 120, 0)[0].size  # Vorschlagsnote (Länge 0)
 print("Selbsttest ok")

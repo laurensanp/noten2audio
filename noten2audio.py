@@ -115,6 +115,8 @@ def synth(ev, bpm, klicks, sr=44100):
     teile.append(klicks_audio(bpm, klicks, sr))
     for midi, ql, vol, akz, geb in ev:
         n = int(sr * spb * ql); t = np.arange(n) / sr
+        if n < 2:  # Vorschlagsnoten haben Länge 0
+            continue
         if midi is None:
             teile.append(np.zeros(n)); continue
         f, hell = 440 * 2 ** ((midi - 69) / 12), .5 + .5 * vol
