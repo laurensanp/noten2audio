@@ -5,3 +5,4 @@ __pycache__/
 soundfont.sf2
 einstellungen.json
 web.log
+*.shortcut

@@ -55,7 +55,8 @@ Instrument, erster Takt, Takte, Tempo, Einzählen und notiert/klingend lassen si
 Handy gemerkt. Nach dem Ergebnis kann dieselbe Aufnahme mit anderen Takten oder anderem Tempo neu gerendert werden,
 ohne neuen Upload. iPhone-Fotos (HEIC, gedreht) werden automatisch umgewandelt.
 
-**iPhone-Kurzbefehl** (Foto teilen → Takte/Tempo eingeben → MP3): Anleitung in [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md).
+**iPhone-Kurzbefehl** (Foto teilen → Takte/Tempo eingeben → MP3): am iPhone in Safari
+[Noten2Audio.shortcut](https://github.com/laurensanp/noten2audio/releases/download/kurzbefehl/Noten2Audio.shortcut) öffnen. Details in [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md).
 Er nutzt `POST /api/umwandeln` (Formularfelder `foto`, `instrument`, `erster`, `takte`, `tempo`, `notiert`,
 `einzaehlen`, oder `job` statt `foto` zum Neu-Rendern). Antwort ist direkt die Audiodatei, bei Fehlern Text mit Status 400.
 

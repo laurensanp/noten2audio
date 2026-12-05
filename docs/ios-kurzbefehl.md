@@ -1,11 +1,21 @@
 # iPhone: Kurzbefehl „Noten → Audio“
 
 Foto in der Fotos-App teilen (oder Kurzbefehl direkt starten) → Takte und Tempo eingeben → MP3 spielt.
-Apple lässt fertige `.shortcut`-Dateien nur signiert importieren, deshalb einmal von Hand bauen (5 Minuten).
 
 Vorher: Server läuft am PC, und `http://<PC-IP>:8000` öffnet sich in Safari am iPhone.
 
-## Bauen
+## Installieren
+
+Am iPhone in Safari öffnen:
+**https://github.com/laurensanp/noten2audio/releases/download/kurzbefehl/Noten2Audio.shortcut**
+
+Beim Hinzufügen fragt iOS nach der Adresse deines PCs und dem Instrument. Später änderbar in den ersten
+beiden Textfeldern des Kurzbefehls.
+
+Die Datei baut [kurzbefehl.py](../kurzbefehl.py); GitHub Actions signiert sie auf macOS mit `shortcuts sign`
+(Apple importiert nur signierte Kurzbefehle) und legt sie ins Release `kurzbefehl`.
+
+## Von Hand bauen (falls der Download nicht klappt)
 
 Kurzbefehle-App → **+** → oben auf den Namen tippen → „Noten → Audio“.
 Unten ⓘ → **Im Share-Sheet anzeigen** an, Typen nur **Bilder**.
