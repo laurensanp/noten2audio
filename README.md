@@ -23,9 +23,9 @@ irm https://raw.githubusercontent.com/laurensanp/noten2audio/main/install.ps1 | 
 ```
 
 Installiert alles nach `%LOCALAPPDATA%
-oten2audio` (Python, Pakete, Erkennungsmodelle, ffmpeg), ohne Adminrechte,
+oten2audio` (Python, Pakete, Erkennungsmodelle, ffmpeg, cloudflared), ohne Adminrechte,
 und startet den Server mit Windows. Nochmal ausführen: Update, Einstellungen (`einstellungen.json`: Port,
-Soundfont, wie lange Aufträge aufgehoben werden) oder Deinstallieren.
+Soundfont, Aufbewahrung, Tunnel an/aus, Zugangscode) oder Deinstallieren.
 
 Echter Hornklang statt eingebautem Synth: [FluidSynth](https://www.fluidsynth.org/) installieren und einen freien
 GM-Soundfont (z. B. *FluidR3_GM.sf2*, MIT) als `soundfont.sf2` in den Installordner legen.
@@ -50,14 +50,19 @@ python noten2audio.py foto.musicxml --erster-takt 65 --takte 65-72 --instrument 
 
 ## Handy
 
-Am Handy im selben WLAN `http://<IP-deines-PCs>:8000` öffnen (der Installer zeigt die Adresse an).
-Instrument, erster Takt, Takte, Tempo, Einzählen und notiert/klingend lassen sich einstellen und werden auf dem
-Handy gemerkt. Nach dem Ergebnis kann dieselbe Aufnahme mit anderen Takten oder anderem Tempo neu gerendert werden,
-ohne neuen Upload. iPhone-Fotos (HEIC, gedreht) werden automatisch umgewandelt.
+**Im WLAN:** `http://<IP-deines-PCs>:8000` öffnen (der Installer zeigt die Adresse an).
 
-**iPhone-Kurzbefehl** (Foto teilen → Takte/Tempo eingeben → MP3): Anleitung in [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md).
-Er nutzt `POST /api/umwandeln` (Formularfelder `foto`, `instrument`, `erster`, `takte`, `tempo`, `notiert`,
-`einzaehlen`, oder `job` statt `foto` zum Neu-Rendern). Antwort ist direkt die Audiodatei, bei Fehlern Text mit Status 400.
+**Von überall, iPhone-Kurzbefehl:** Notenfoto teilen → „Noten → Audio“ → Takte und Tempo wählen → anhören.
+Am iPhone in Safari [Noten2Audio.shortcut](https://github.com/laurensanp/noten2audio/raw/main/Noten2Audio.shortcut)
+öffnen und den Zugangscode aus dem Installer einfügen. Der PC ist dafür über einen kostenlosen Cloudflare-Quick-Tunnel
+erreichbar, nur mit Zugangscode. Details: [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md).
+
+Einstellbar: Instrument, erster Takt, Takte, Tempo, Einzählen, notiert/klingend. Das Handy merkt sich die Werte.
+Dasselbe Foto lässt sich mit anderen Takten oder anderem Tempo neu rendern, ohne neuen Upload.
+iPhone-Fotos (HEIC, gedreht) werden automatisch umgewandelt.
+
+API: `POST /api/umwandeln` (Felder `foto`, `instrument`, `erster`, `takte`, `tempo`, `notiert`, `einzaehlen`,
+oder `job` statt `foto`) liefert direkt die Audiodatei. `POST /api/hochladen` liefert die Adresse der Job-Seite.
 
 ## Ideen zum Ausbauen
 

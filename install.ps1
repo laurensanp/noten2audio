@@ -14,7 +14,7 @@ $env:UV_PYTHON_INSTALL_DIR = Join-Path $Dir 'python'   # Python bleibt im Instal
 $env:UV_CACHE_DIR          = Join-Path $Dir 'uv\cache'
 
 function Stop-Server {
-    Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
+    Get-CimInstance Win32_Process -Filter "Name like 'python%' or Name = 'cloudflared.exe'" |
         Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Dir, 'OrdinalIgnoreCase') } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
@@ -50,6 +50,12 @@ function Install-App {
     & (Join-Path $Dir '.venv\Scripts\homr.exe') --init
     if ($LASTEXITCODE) { throw 'homr --init fehlgeschlagen.' }
 
+    $cf = Join-Path $Dir 'cloudflared.exe'
+    if (-not (Test-Path $cf)) {
+        Write-Host 'Lade cloudflared (Zugang von unterwegs) ...'
+        Invoke-WebRequest 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile $cf
+    }
+
     if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and (Get-Command winget -ErrorAction SilentlyContinue)) {
         Write-Host 'Installiere ffmpeg (für MP3, sonst gibt es WAV) ...'
         winget install --id Gyan.FFmpeg -e --scope user --silent --accept-package-agreements --accept-source-agreements | Out-Null
@@ -69,7 +75,15 @@ function Show-Adressen {
     Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -ne 'WellKnown' } |
         ForEach-Object { Write-Host "  http://$($_.IPAddress):$port" }
-    Write-Host "Fragt Windows nach der Firewall: 'Private Netzwerke' erlauben, sonst kommt das Handy nicht durch."
+    Write-Host "Fragt Windows nach der Firewall: 'Private Netzwerke' erlauben, sonst kommt das Handy im WLAN nicht durch."
+    for ($i = 0; $i -lt 20 -and -not (Test-Path $cfg); $i++) { Start-Sleep 1 }   # legt der Server beim ersten Start an
+    if (Test-Path $cfg) {
+        $code = (Get-Content $cfg -Raw | ConvertFrom-Json).zugangscode
+        Write-Host ''
+        Write-Host "Von unterwegs (iPhone-Kurzbefehl): Zugangscode  $code" -ForegroundColor Green
+        Write-Host '  Kurzbefehl am iPhone in Safari öffnen und den Code beim Hinzufügen einfügen:'
+        Write-Host "  https://github.com/$Repo/raw/main/Noten2Audio.shortcut"
+    }
 }
 
 if (Test-Path (Join-Path $Dir 'web.py')) {

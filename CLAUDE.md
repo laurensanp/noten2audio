@@ -13,11 +13,15 @@ Foto ─homr─▶ <foto>.musicxml (Cache) ─music21─▶ Takte wählen, trans
 - `noten2audio.py`: CLI und die gesamte Pipeline. Funktionen: `erkenne` (homr-Aufruf, Cache über mtime),
   `lade` (Taktnummern über `--erster-takt` verschieben), `liste`, `auswahl`, `ereignisse`
   (Noten → (midi, Viertel, Lautstärke, Akzent, gebunden)), `synth`, `klicks_audio`, `taktlaenge`.
-- `web.py`: FastAPI-Oberfläche + `/api/umwandeln` (iOS-Kurzbefehl, siehe `docs/ios-kurzbefehl.md`). Ruft
+- `web.py`: FastAPI-Oberfläche + `/api/umwandeln` + `/api/hochladen` (iOS-Kurzbefehl, siehe `docs/ios-kurzbefehl.md`).
+  Startet einen cloudflared-Quick-Tunnel (`tunnel()`), meldet dessen Adresse an `ntfy.sh/<zugangscode>` und prüft
+  ihn alle 10 Min. von außen (`melden()`). Anfragen über den Tunnel (Header `cf-connecting-ip`) brauchen den
+  Zugangscode (`?k=` oder Cookie), im WLAN nicht. Ruft
   `noten2audio.py` als Subprozess auf, immer nur einer gleichzeitig (Lock). Jobs liegen in `%TEMP%/noten2audio/<uuid>/`,
   das Foto wird dort als `foto.jpg` normalisiert (EXIF-Drehung, HEIC über pillow-heif); `job=<uuid>` rendert neu ohne Upload.
   Einstellungen in `einstellungen.json` (Port, Soundfont, Aufbewahrung), wird beim Start angelegt.
 - `install.ps1`: der eine `irm | iex`-Installer (uv + Python 3.12 im Installordner, Autostart über pythonw → `web.log`).
+- `kurzbefehl.py`: baut den Kurzbefehl ohne Adresse/Code; signiert über sign.shortcuty.app, Ergebnis `Noten2Audio.shortcut` liegt im Repo. CI-Signieren mit `shortcuts sign` geht nicht (braucht iCloud).
 - `selbsttest.py`: schneller Test ohne homr gegen `beispiele/foto.musicxml`. Nach Änderungen laufen lassen.
 - `beispiele/`: Testfoto (Hornstimme, Takt 65–72 + Anfang „Harry in Winter“), homr-Ergebnis, MP3s.
 

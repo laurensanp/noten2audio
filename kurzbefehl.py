@@ -1,0 +1,90 @@
+"""Baut den iOS-Kurzbefehl „Noten → Audio“ als unsignierte .shortcut-Datei (binäre plist).
+
+Der Kurzbefehl kennt keine Server-Adresse: Er holt die aktuelle Tunnel-Adresse bei ntfy.sh/<zugangscode>,
+lädt das Foto hoch und öffnet die Seite, die der Server zurückgibt. Alles andere passiert auf dem Server.
+Den Zugangscode fragt iOS beim Import ab, er steht also nicht in der Datei. Deshalb darf sie zum Signieren
+an einen fremden Dienst (sign.shortcuty.app), das Ergebnis liegt als Noten2Audio.shortcut im Repo.
+
+  python kurzbefehl.py [ziel.shortcut]
+"""
+import plistlib
+import sys
+import uuid
+from pathlib import Path
+
+ERSATZ = "￼"  # Platzhalterzeichen für eine Variable mitten im Text
+
+
+def ausgabe(uid, name):
+    return {"Type": "ActionOutput", "OutputUUID": uid, "OutputName": name}
+
+
+def variable(ref):
+    return {"Value": ref, "WFSerializationType": "WFTextTokenAttachment"}
+
+
+def text(*teile):
+    """str und Variablen-Referenzen -> WFTextTokenString."""
+    s, anh = "", {}
+    for t in teile:
+        if isinstance(t, str):
+            s += t
+        else:
+            anh[f"{{{len(s)}, 1}}"] = t
+            s += ERSATZ
+    return {"Value": {"string": s, "attachmentsByRange": anh}, "WFSerializationType": "WFTextTokenString"}
+
+
+def aktion(ident, uid=None, **params):
+    if uid:
+        params["UUID"] = uid
+    return {"WFWorkflowActionIdentifier": f"is.workflow.actions.{ident}", "WFWorkflowActionParameters": params}
+
+
+def bauen() -> dict:
+    CODE, KANAL, ADRESSE, BILD, SEITE = (str(uuid.uuid4()).upper() for _ in range(5))
+    code = ausgabe(CODE, "Text")
+    aktionen = [
+        aktion("gettext", CODE, WFTextActionText="Zugangscode"),
+        aktion("downloadurl", KANAL, WFURL=text("https://ntfy.sh/", code, "/raw?poll=1&since=latest"),
+               WFHTTPMethod="GET", ShowHeaders=False),
+        aktion("detect.link", ADRESSE, WFInput=variable(ausgabe(KANAL, "Contents of URL"))),
+        aktion("image.convert", BILD, WFImageFormat="JPEG", WFImagePreserveMetadata=True,
+               WFInput=variable({"Type": "ExtensionInput"})),
+        aktion("downloadurl", SEITE, WFURL=text(ausgabe(ADRESSE, "URLs"), "/api/hochladen?k=", code),
+               WFHTTPMethod="POST", WFHTTPBodyType="Form", ShowHeaders=False,
+               WFFormValues={"Value": {"WFDictionaryFieldValueItems": [
+                   {"WFItemType": 5, "WFKey": text("foto"),
+                    "WFValue": {"Value": ausgabe(BILD, "Converted Image"),
+                                "WFSerializationType": "WFTokenAttachmentParameterState"}},
+               ]}, "WFSerializationType": "WFDictionaryFieldValue"}),
+        aktion("openurl", WFInput=variable(ausgabe(SEITE, "Contents of URL"))),
+    ]
+    return {
+        "WFWorkflowActions": aktionen,
+        "WFWorkflowClientVersion": "2605.0.5",
+        "WFWorkflowMinimumClientVersion": 900,
+        "WFWorkflowMinimumClientVersionString": "900",
+        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59511},
+        "WFWorkflowTypes": ["ActionExtension"],  # im Teilen-Menü bei Fotos
+        "WFWorkflowInputContentItemClasses": ["WFImageContentItem"],
+        "WFWorkflowNoInputBehavior": {"Name": "WFWorkflowNoInputBehaviorAskForInput",
+                                      "Parameters": {"ItemClass": "WFPhotoMediaContentItem"}},
+        "WFWorkflowImportQuestions": [
+            {"ActionIndex": 0, "Category": "Parameter", "ParameterKey": "WFTextActionText",
+             "Text": "Zugangscode (zeigt der Installer an, beginnt mit n2a-)", "DefaultValue": ""},
+        ],
+        "WFWorkflowHasShortcutInputVariables": True,
+        "WFQuickActionSurfaces": [],
+    }
+
+
+if __name__ == "__main__":
+    ziel = Path(sys.argv[1] if len(sys.argv) > 1 else "Noten2Audio-unsigniert.shortcut")
+    daten = bauen()
+    ziel.write_bytes(plistlib.dumps(daten, fmt=plistlib.FMT_BINARY))
+    zurueck = plistlib.loads(ziel.read_bytes())
+    assert [a["WFWorkflowActionIdentifier"].rsplit(".", 1)[-1] for a in zurueck["WFWorkflowActions"]] == \
+        ["gettext", "downloadurl", "link", "convert", "downloadurl", "openurl"]
+    assert "n2a-" not in ziel.read_bytes().decode("latin-1").replace("beginnt mit n2a-", "")  # kein Code in der Datei
+    print(f"-> {ziel}")

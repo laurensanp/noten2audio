@@ -25,4 +25,7 @@ with tempfile.TemporaryDirectory() as d:
 assert "gibt es nicht" in lauf("--takte", "500-510").stderr
 assert "verstehe ich nicht" in lauf("--takte", "abc").stderr
 assert "Tempo" in lauf("--tempo", "0").stderr
+with tempfile.TemporaryDirectory() as d:  # Kurzbefehl baut und enthält keinen Zugangscode
+    r = subprocess.run([sys.executable, str(HIER / "kurzbefehl.py"), f"{d}/k.shortcut"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
 print("Selbsttest ok")

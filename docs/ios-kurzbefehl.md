@@ -1,56 +1,50 @@
 # iPhone: Kurzbefehl „Noten → Audio“
 
-Foto in der Fotos-App teilen (oder Kurzbefehl direkt starten) → Takte und Tempo eingeben → MP3 spielt.
-Apple lässt fertige `.shortcut`-Dateien nur signiert importieren, deshalb einmal von Hand bauen (5 Minuten).
+Notenfoto in der Fotos-App teilen → „Noten → Audio“ → Safari öffnet die Seite mit den erkannten Takten →
+Takte, Tempo, Instrument wählen → anhören. Klappt im WLAN und unterwegs.
 
-Vorher: Server läuft am PC, und `http://<PC-IP>:8000` öffnet sich in Safari am iPhone.
+## Installieren
 
-## Bauen
+1. Am PC den Installer laufen lassen. Am Ende zeigt er den **Zugangscode** (`n2a-…`).
+   Steht auch in `%LOCALAPPDATA%\noten2audio\einstellungen.json`.
+2. Am iPhone in Safari öffnen:
+   **https://github.com/laurensanp/noten2audio/raw/main/Noten2Audio.shortcut**
+3. „Kurzbefehl hinzufügen“, dabei den Zugangscode einfügen.
 
-Kurzbefehle-App → **+** → oben auf den Namen tippen → „Noten → Audio“.
-Unten ⓘ → **Im Share-Sheet anzeigen** an, Typen nur **Bilder**.
-„Wenn keine Eingabe“: **Fotos auswählen** (oder „Foto aufnehmen“).
+## So funktioniert es
 
-Dann diese Aktionen in dieser Reihenfolge:
+Der PC öffnet beim Start einen kostenlosen Cloudflare-Quick-Tunnel (ohne Account). Dessen Adresse ist zufällig
+und ändert sich bei jedem Neustart. Deshalb meldet der Server die aktuelle Adresse an
+`https://ntfy.sh/<zugangscode>` (stündlich neu, ntfy behält sie 12 Stunden).
 
-1. **Text** → `http://192.168.178.20:8000` (deine PC-Adresse). Tippe drauf → *Variable festlegen* → Name `Server`.
-2. **Text** → `horn-f`. Variable `Instrument`.
-   Möglich: `c`, `horn-f`, `trompete-b`, `klarinette-b`, `altsax`, `tenorsax`, `posaune`, `tuba`.
-3. **Bild konvertieren** → *Kurzbefehleingabe* in **JPEG** (macht aus HEIC ein JPEG; „Metadaten beibehalten“ an).
-4. **Nach Eingabe fragen** → Zahl, Frage „Erster Takt auf dem Foto?“, Standard `1`. Variable `Erster`.
-5. **Nach Eingabe fragen** → Text, Frage „Welche Takte? (z. B. 65-72, leer = alle)“. Variable `Takte`.
-6. **Nach Eingabe fragen** → Zahl, Frage „Tempo?“, Standard `80`. Variable `Tempo`.
-7. **Inhalte von URL abrufen**
-   - URL: `Server` + `/api/umwandeln` (die Variable antippen, dann `/api/umwandeln` dahinter tippen)
-   - Methode: **POST**, Hauptteil anfordern: **Formular**
-   - Felder (Typ Datei bzw. Text):
-     | Schlüssel | Typ | Wert |
-     |---|---|---|
-     | `foto` | Datei | *Konvertiertes Bild* |
-     | `instrument` | Text | `Instrument` |
-     | `erster` | Text | `Erster` |
-     | `takte` | Text | `Takte` |
-     | `tempo` | Text | `Tempo` |
-     | `notiert` | Text | leer lassen (`1` = notierte statt klingende Tonhöhe) |
-     | `einzaehlen` | Text | leer lassen (= ein Takt), `0` = keine Klicks |
-8. **Übersicht** (Quick Look) → *Inhalte von URL*. Zeigt den Player, bei Fehlern den Fehlertext.
-9. Optional: **Datei sichern** → *Inhalte von URL*, Ordner z. B. `iCloud Drive/Noten`.
+Der Kurzbefehl kennt keine Adresse. Er macht nur:
 
-Das Hochladen und Erkennen dauert ungefähr 20–60 Sekunden. Gleichzeitige Aufträge stehen am PC in einer Schlange.
+1. Adresse bei `ntfy.sh/<zugangscode>` abholen
+2. Foto als JPEG an `<adresse>/api/hochladen?k=<zugangscode>` schicken
+3. die Seite öffnen, die der Server zurückgibt
+
+Alles andere (Erkennung, Einstellungen, Audio) passiert auf dem Server und der Seite. Neue Funktionen brauchen
+also keinen neuen Kurzbefehl.
+
+Über den Tunnel lässt der Server nur Anfragen mit Zugangscode durch (beim ersten Aufruf per `?k=`, danach Cookie).
+Im WLAN unter `http://<PC-IP>:8000` geht es ohne Code.
+
+**Wer den Zugangscode kennt, kann deinen Server benutzen.** Nicht weitergeben. Neuer Code: in
+`einstellungen.json` die Zeile `zugangscode` löschen, Server neu starten (Installer → Settings), Kurzbefehl neu
+hinzufügen.
 
 ## Wenn's hakt
 
-| Meldung | Ursache |
+| Problem | Ursache |
 |---|---|
-| „Server konnte nicht gefunden werden“ / Zeitüberschreitung | PC aus, anderes WLAN, falsche IP, oder die Windows-Firewall blockt Python (Installer neu starten oder in der Firewall `pythonw.exe` für private Netzwerke erlauben) |
-| „Fehler: Takte 65-72 gibt es nicht. Erkannt: Takt 1 bis 12“ | „Erster Takt“ stimmt nicht, oder homr hat Takte zusammengefasst (Mehrtaktpausen) |
-| „Fehler: Keine Noten erkannt“ | Foto schief, unscharf, zu dunkel oder mehrere Systeme durcheinander |
+| Fehler bei „Inhalte von URL abrufen“ / keine Verbindung | PC aus oder schläft, oder der Tunnel startet gerade neu (1–2 Min. warten) |
+| „Zugangscode fehlt oder ist falsch“ | Code im Kurzbefehl stimmt nicht mit `einstellungen.json` überein (erste Aktion im Kurzbefehl) |
+| Seite „Fehler: Keine Noten erkannt“ | Foto schief, unscharf, zu dunkel oder mehrere Systeme durcheinander |
+| „Takte 65-72 gibt es nicht“ | „Erster Takt“ stimmt nicht, oder homr hat Takte zusammengefasst (Mehrtaktpausen) |
 
-Damit die IP nicht wechselt: im Router dem PC eine feste IP geben (FRITZ!Box: *Heimnetz → Netzwerk → Gerät → Immer die gleiche IPv4-Adresse zuweisen*).
-Unterwegs ohne Heim-WLAN: [Tailscale](https://tailscale.com) auf PC und iPhone (kostenlos), dann die Tailscale-IP des PCs als `Server` nehmen.
+## Kurzbefehl neu bauen
 
-## Ohne Kurzbefehl
-
-Die Webseite `http://<PC-IP>:8000` in Safari → Teilen → **Zum Home-Bildschirm**. Läuft dann wie eine App,
-merkt sich Instrument/Tempo und kann nach dem Ergebnis dieselbe Aufnahme mit anderen Takten oder anderem Tempo neu rendern,
-ohne das Foto noch mal hochzuladen.
+`python kurzbefehl.py` erzeugt `Noten2Audio-unsigniert.shortcut`. iOS importiert nur signierte Kurzbefehle.
+Signieren ohne Mac: die Datei bei [sign.shortcuty.app](https://sign.shortcuty.app/) hochladen und das Ergebnis
+als `Noten2Audio.shortcut` ins Repo legen. Die Datei enthält keine Adresse und keinen Code, deshalb ist das
+Hochladen dort unbedenklich.

@@ -2,11 +2,14 @@
 """Handy-Oberfläche und API: Foto im WLAN hochladen -> MP3 anhören.
 
 Start am PC:   python web.py        dann am Handy  http://<PC-IP>:8000  öffnen
-API (iOS-Kurzbefehl): POST /api/umwandeln  -> liefert direkt die MP3 (Fehler als Text, Status 400)
+Von unterwegs: cloudflared-Quick-Tunnel; die wechselnde Adresse steht immer unter ntfy.sh/<zugangscode>.
+API: POST /api/umwandeln  -> liefert direkt die Audiodatei (Fehler als Text, Status 400)
+     POST /api/hochladen  -> erkennt das Foto, liefert die Adresse der Job-Seite (für den iOS-Kurzbefehl)
 """
 import html
 import json
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -14,11 +17,13 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
+import urllib.request
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
 from noten2audio import INSTRUMENTE
 
@@ -27,19 +32,78 @@ SKRIPT = HIER / "noten2audio.py"
 ORDNER = Path(tempfile.gettempdir()) / "noten2audio"
 ORDNER.mkdir(exist_ok=True)
 EINSTELLUNGEN = HIER / "einstellungen.json"
-STANDARD = {"port": 8000, "soundfont": "soundfont.sf2", "jobs_behalten_tage": 7}
+STANDARD = {"port": 8000, "soundfont": "soundfont.sf2", "jobs_behalten_tage": 7, "tunnel": True}
+TUNNEL = {"adresse": None, "prozess": None}
 SPERRE = threading.Lock()  # homr braucht viel CPU/RAM: immer nur ein Auftrag gleichzeitig
 JOB_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
 def einstellungen() -> dict:
-    if not EINSTELLUNGEN.exists():
-        EINSTELLUNGEN.write_text(json.dumps(STANDARD, indent=2), encoding="utf-8")
     try:
-        return {**STANDARD, **json.loads(EINSTELLUNGEN.read_text(encoding="utf-8"))}
+        cfg = json.loads(EINSTELLUNGEN.read_text(encoding="utf-8")) if EINSTELLUNGEN.exists() else {}
     except (ValueError, OSError):
-        print(f"{EINSTELLUNGEN.name} ist kaputt, nutze Standardwerte")
-        return dict(STANDARD)
+        print(f"{EINSTELLUNGEN.name} ist kaputt, nutze Standardwerte (Tunnel gesperrt)")
+        return {**STANDARD, "zugangscode": ""}  # kaputte Datei nicht überschreiben
+    if not cfg.get("zugangscode"):  # zugleich ntfy-Kanal: wer ihn kennt, findet und benutzt den Server
+        cfg = {**STANDARD, **cfg, "zugangscode": "n2a-" + secrets.token_hex(12)}
+        EINSTELLUNGEN.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    return {**STANDARD, **cfg}
+
+
+def ueber_tunnel(request: Request) -> bool:
+    return "cf-connecting-ip" in request.headers or "cf-ray" in request.headers
+
+
+# ------------------------------------------------------------ Tunnel
+def tunnel(port: int):
+    """Hält einen cloudflared-Quick-Tunnel am Leben und merkt sich seine (zufällige) Adresse."""
+    exe = shutil.which("cloudflared", path=str(HIER)) or shutil.which("cloudflared")
+    if not exe:
+        print("cloudflared nicht gefunden -> nur im WLAN erreichbar")
+        return
+    threading.Thread(target=melden, daemon=True).start()
+    while True:
+        p = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                             errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        TUNNEL["prozess"] = p
+        for zeile in p.stderr:
+            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", zeile)
+            if m and m.group(0) != TUNNEL["adresse"]:
+                TUNNEL["adresse"] = m.group(0)
+                print(f"Tunnel: {m.group(0)}", flush=True)
+        p.wait()
+        TUNNEL["adresse"] = None
+        print("Tunnel beendet, starte neu …", flush=True)
+        time.sleep(10)
+
+
+def melden():
+    """Veröffentlicht die Adresse auf ntfy (stündlich, ntfy hält sie 12 h) und startet tote Tunnel neu."""
+    gemeldet, zuletzt, fehler, geprueft = None, 0.0, 0, time.time()
+    while True:
+        time.sleep(30)
+        code, adresse = einstellungen()["zugangscode"], TUNNEL["adresse"]
+        if not adresse or not code:
+            continue
+        if adresse != gemeldet or time.time() - zuletzt > 3600:
+            try:
+                urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{code}", data=adresse.encode()),
+                                       timeout=20).close()
+                gemeldet, zuletzt = adresse, time.time()
+            except OSError as e:
+                print(f"ntfy nicht erreichbar: {e}", flush=True)
+        if time.time() - geprueft > 600:  # Quick Tunnel sterben manchmal still: alle 10 Min. von außen prüfen
+            geprueft = time.time()
+            try:
+                urllib.request.urlopen(f"{adresse}/api/status?k={code}", timeout=20).close()
+                fehler = 0
+            except OSError:
+                fehler += 1
+                if fehler >= 3 and TUNNEL["prozess"]:
+                    print("Tunnel antwortet nicht, starte neu", flush=True)
+                    TUNNEL["prozess"].kill()
+                    fehler = 0
 
 
 def aufraeumen(tage: float):
@@ -82,6 +146,35 @@ def zahl(wert: str, name: str, typ=int) -> str:
         raise HTTPException(400, f"{name} muss eine Zahl sein, nicht '{wert}'.")
 
 
+def job_holen(foto: UploadFile | None, job_id: str) -> Path:
+    if foto is not None and foto.filename:
+        job = ORDNER / uuid.uuid4().hex
+        job.mkdir()
+        try:
+            foto_speichern(foto, job)
+        except BaseException:
+            shutil.rmtree(job, ignore_errors=True)  # kaputte Uploads nicht liegen lassen
+            raise
+        return job
+    if JOB_RE.match(job_id or "") and (ORDNER / job_id / "foto.jpg").exists():
+        return ORDNER / job_id  # gleiches Foto, neue Einstellungen: Erkennung kommt aus dem Cache
+    raise HTTPException(400, "Kein Foto dabei (oder das alte ist schon gelöscht).")
+
+
+def takte_liste(job: Path, erster: str = "1") -> str:
+    """Erkennt das Foto (falls noch nicht geschehen) und listet die Takte."""
+    with SPERRE:
+        try:
+            r = subprocess.run([sys.executable, str(SKRIPT), str(job / "foto.jpg"), "--liste", "--erster-takt", erster],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+        except subprocess.TimeoutExpired:
+            raise HTTPException(500, "Erkennung hat zu lange gedauert. Kleineres Foto versuchen.")
+    if r.returncode:
+        letzte = [z for z in r.stderr.strip().splitlines() if z.strip()]
+        raise HTTPException(400, letzte[-1] if letzte else "Unbekannter Fehler")
+    return r.stdout
+
+
 def umwandeln(foto: UploadFile | None, job_id: str, instrument: str, erster: str, takte: str,
               tempo: str, notiert: str, einzaehlen: str) -> tuple[Path, str]:
     """Gemeinsamer Kern für Webseite und API. Liefert (Audiodatei, erkannte Takte)."""
@@ -93,15 +186,8 @@ def umwandeln(foto: UploadFile | None, job_id: str, instrument: str, erster: str
     if takte and not re.fullmatch(r"\d+(-\d+)?", takte):
         raise HTTPException(400, f"Takte '{takte}' verstehe ich nicht. Beispiel: 65-72")
 
-    if foto is not None and foto.filename:
-        job = ORDNER / uuid.uuid4().hex
-        job.mkdir()
-        bild = foto_speichern(foto, job)
-    elif JOB_RE.match(job_id or "") and (ORDNER / job_id / "foto.jpg").exists():
-        job = ORDNER / job_id  # gleiches Foto, neue Einstellungen: Erkennung kommt aus dem Cache
-        bild = job / "foto.jpg"
-    else:
-        raise HTTPException(400, "Kein Foto dabei (oder das alte ist schon gelöscht).")
+    job = job_holen(foto, job_id)
+    bild = job / "foto.jpg"
 
     erster = zahl(erster or "1", "Erster Takt")
     tempo = zahl(tempo or "80", "Tempo", float)
@@ -139,6 +225,21 @@ def umwandeln(foto: UploadFile | None, job_id: str, instrument: str, erster: str
 app = FastAPI(title="noten2audio")
 
 
+@app.middleware("http")
+async def zugang(request: Request, call_next):
+    """Über den Tunnel nur mit Zugangscode (?k=… einmal, danach Cookie). Im WLAN ohne."""
+    if not ueber_tunnel(request):
+        return await call_next(request)
+    code = einstellungen()["zugangscode"]
+    k = request.query_params.get("k") or request.cookies.get("k") or ""
+    if not code or not secrets.compare_digest(k.encode(), code.encode()):
+        return PlainTextResponse("Zugangscode fehlt oder ist falsch.", 403)
+    antwort = await call_next(request)
+    if request.query_params.get("k"):
+        antwort.set_cookie("k", code, max_age=365 * 86400, httponly=True, secure=True, samesite="lax")
+    return antwort
+
+
 @app.exception_handler(HTTPException)
 def fehler(request, exc: HTTPException):
     if request.url.path.startswith("/api/"):
@@ -160,6 +261,19 @@ def api_umwandeln(foto: UploadFile | None = File(None), job: str = Form(""), ins
     audio, liste = umwandeln(foto, job, instrument, erster, takte, tempo, notiert, einzaehlen)
     return FileResponse(audio, filename=audio.name,
                         headers={"X-Job": audio.parent.name, "X-Takte": str(len(liste.splitlines()))})
+
+
+@app.post("/api/hochladen", response_class=PlainTextResponse)
+def api_hochladen(request: Request, foto: UploadFile | None = File(None)):
+    """Für den iOS-Kurzbefehl: Foto rein, Adresse der Job-Seite raus (auch bei Fehlern eine Seite)."""
+    basis = TUNNEL["adresse"] if ueber_tunnel(request) and TUNNEL["adresse"] else str(request.base_url).rstrip("/")
+    k = urllib.parse.quote(einstellungen()["zugangscode"])
+    try:
+        job = job_holen(foto, "")
+        takte_liste(job)
+        return f"{basis}/job/{job.name}?k={k}"
+    except HTTPException as e:
+        return f"{basis}/fehler?k={k}&t={urllib.parse.quote(e.detail)}"
 
 
 # ----------------------------------------------------------- Webseite
@@ -214,6 +328,20 @@ def web_umwandeln(foto: UploadFile | None = File(None), job: str = Form(""), ins
             + "</form>" + MERKEN + f"<h3>Erkannte Takte</h3><pre>{html.escape(liste)}</pre>")
 
 
+@app.get("/job/{job}", response_class=HTMLResponse)
+def job_seite(job: str):
+    liste = takte_liste(job_holen(None, job))
+    return (KOPF + "<h2>Noten erkannt</h2><p>Takte wählen und umwandeln. Steht „Erster Takt“ richtig, stimmen die "
+            "Nummern unten erst nach dem Umwandeln.</p><form action=/umwandeln method=post enctype=multipart/form-data>"
+            f"<input type=hidden name=job value={job}>" + FELDER.replace("{opts}", optionen()) + "</form>" + MERKEN
+            + f"<h3>Erkannte Takte (ab 1 gezählt)</h3><pre>{html.escape(liste)}</pre>")
+
+
+@app.get("/fehler", response_class=HTMLResponse)
+def fehler_seite(t: str = ""):
+    return KOPF + f"<h2>Fehler</h2><p>{html.escape(t)}</p><a href=/>Foto auf der Webseite hochladen</a>"
+
+
 @app.get("/datei/{job}/{name}")
 def datei(job: str, name: str):
     pfad = (ORDNER / job / name).resolve()
@@ -225,7 +353,7 @@ def datei(job: str, name: str):
 def lan_ips():
     try:
         return sorted({a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-                       if not a[4][0].startswith("127.")})
+                       if not a[4][0].startswith(("127.", "169.254."))})
     except OSError:
         return []
 
@@ -234,8 +362,14 @@ if __name__ == "__main__":
     import uvicorn
     if sys.stdout is None:  # pythonw (Autostart) hat keine Konsole
         sys.stdout = sys.stderr = open(HIER / "web.log", "a", encoding="utf-8", buffering=1)
-    port = int(einstellungen()["port"])
-    print("noten2audio läuft. Am Handy öffnen:")
+    else:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    cfg = einstellungen()
+    port = int(cfg["port"])
+    if cfg["tunnel"]:
+        threading.Thread(target=tunnel, args=(port,), daemon=True).start()
+        print(f"Zugangscode für unterwegs: {cfg['zugangscode']}")
+    print("noten2audio läuft. Im WLAN am Handy öffnen:")
     for ip in lan_ips():
         print(f"  http://{ip}:{port}")
     print(f"  http://{socket.gethostname()}.local:{port}")

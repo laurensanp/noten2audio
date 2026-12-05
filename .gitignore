@@ -5,3 +5,5 @@ __pycache__/
 soundfont.sf2
 einstellungen.json
 web.log
+cloudflared.exe
+*-unsigniert.shortcut
