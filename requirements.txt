@@ -1,0 +1,6 @@
+homr[cpu]
+music21>=9
+numpy
+fastapi
+uvicorn
+python-multipart
