@@ -46,18 +46,16 @@ def bauen() -> dict:
     # mit „keine Konvertierung von formatierter Text in URL“.
     KANAL, ANTWORT, ZIEL, BILD, SEITE = (str(uuid.uuid4()).upper() for _ in range(5))
     aktionen = [
-        aktion("url", KANAL, WFURLActionURL="https://ntfy.sh/DEIN-CODE/raw?poll=1&since=latest"),
-        aktion("downloadurl", ANTWORT, WFURL=variable(ausgabe(KANAL, "URL")), WFHTTPMethod="GET", ShowHeaders=False),
+        # URL-Felder sind Textfelder: immer als Token-String, auch wenn fest oder nur eine Variable
+        aktion("url", KANAL, WFURLActionURL=text("https://ntfy.sh/DEIN-CODE/raw?poll=1&since=latest")),
+        aktion("downloadurl", ANTWORT, WFURL=text(ausgabe(KANAL, "URL")), WFHTTPMethod="GET", ShowHeaders=False),
         aktion("detect.link", ZIEL, WFInput=variable(ausgabe(ANTWORT, "Contents of URL"))),
         aktion("image.convert", BILD, WFImageFormat="JPEG", WFImagePreserveMetadata=True,
                WFInput=variable({"Type": "ExtensionInput"})),
-        aktion("downloadurl", SEITE, WFURL=variable(ausgabe(ZIEL, "URLs")),
-               WFHTTPMethod="POST", WFHTTPBodyType="Form", ShowHeaders=False,
-               WFFormValues={"Value": {"WFDictionaryFieldValueItems": [
-                   {"WFItemType": 5, "WFKey": text("foto"),
-                    "WFValue": {"Value": ausgabe(BILD, "Converted Image"),
-                                "WFSerializationType": "WFTokenAttachmentParameterState"}},
-               ]}, "WFSerializationType": "WFDictionaryFieldValue"}),
+        # Foto als ganzer Body (Typ „Datei“): ohne Advanced=True ignoriert iOS die Methode
+        aktion("downloadurl", SEITE, WFURL=text(ausgabe(ZIEL, "URLs")), Advanced=True, WFHTTPMethod="POST",
+               WFHTTPBodyType="File", WFRequestVariable=variable(ausgabe(BILD, "Converted Image")),
+               ShowHeaders=False),
         aktion("openurl", WFInput=variable(ausgabe(SEITE, "Contents of URL"))),
     ]
     return {

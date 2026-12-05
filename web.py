@@ -7,6 +7,7 @@ API: POST /api/umwandeln  -> liefert direkt die Audiodatei (Fehler als Text, Sta
      POST /api/hochladen  -> erkennt das Foto, liefert die Adresse der Job-Seite (für den iOS-Kurzbefehl)
 """
 import html
+import io
 import json
 import re
 import secrets
@@ -22,6 +23,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
@@ -266,13 +268,24 @@ def api_umwandeln(foto: UploadFile | None = File(None), job: str = Form(""), ins
 
 
 @app.post("/api/hochladen", response_class=PlainTextResponse)
-def api_hochladen(request: Request, foto: UploadFile | None = File(None)):
-    """Für den iOS-Kurzbefehl: Foto rein, Adresse der Job-Seite raus (auch bei Fehlern eine Seite)."""
+async def api_hochladen(request: Request):
+    """Für den iOS-Kurzbefehl: Foto rein, Adresse der Job-Seite raus (auch bei Fehlern eine Seite).
+    Nimmt das Foto als Formularfeld `foto` oder als ganzen Request-Body (Kurzbefehl: Body-Typ „Datei“)."""
     basis = TUNNEL["adresse"] if ueber_tunnel(request) and TUNNEL["adresse"] else str(request.base_url).rstrip("/")
     k = urllib.parse.quote(einstellungen()["zugangscode"])
-    try:
-        job = job_holen(foto, "")
+    if request.headers.get("content-type", "").startswith("multipart/form-data"):
+        foto = (await request.form()).get("foto")
+    else:
+        roh = await request.body()
+        foto = UploadFile(io.BytesIO(roh), filename="roh") if roh else None
+
+    def verarbeiten():
+        job = job_holen(foto if isinstance(foto, UploadFile) else None, "")
         takte_liste(job)
+        return job
+
+    try:
+        job = await run_in_threadpool(verarbeiten)
         return f"{basis}/job/{job.name}?k={k}"
     except HTTPException as e:
         return f"{basis}/fehler?k={k}&t={urllib.parse.quote(e.detail)}"
