@@ -57,6 +57,8 @@ Am iPhone in Safari [Noten2Audio.shortcut](https://github.com/laurensanp/noten2a
 öffnen und die Adresse einfügen, die der Installer (oder die Startseite im WLAN) anzeigt. Der PC ist dafür über einen kostenlosen Cloudflare-Quick-Tunnel
 erreichbar, nur mit Zugangscode. Details: [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md).
 
+**Ohne PC:** kostenlos als Hugging Face Space, siehe [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md#ohne-pc-hugging-face-space).
+
 Einstellbar: Instrument, erster Takt, Takte, Tempo, Einzählen, notiert/klingend. Das Handy merkt sich die Werte.
 Dasselbe Foto lässt sich mit anderen Takten oder anderem Tempo neu rendern, ohne neuen Upload.
 iPhone-Fotos (HEIC, gedreht) werden automatisch umgewandelt.

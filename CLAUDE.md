@@ -20,6 +20,7 @@ Foto ─homr─▶ <foto>.musicxml (Cache) ─music21─▶ Takte wählen, trans
   `noten2audio.py` als Subprozess auf, immer nur einer gleichzeitig (Lock). Jobs liegen in `%TEMP%/noten2audio/<uuid>/`,
   das Foto wird dort als `foto.jpg` normalisiert (EXIF-Drehung, HEIC über pillow-heif); `job=<uuid>` rendert neu ohne Upload.
   Einstellungen in `einstellungen.json` (Port, Soundfont, Aufbewahrung), wird beim Start angelegt.
+- `huggingface/Dockerfile`: Space ohne PC. `web.py` erkennt ihn an `SPACE_HOST`: Code aus Secret `N2A_CODE`, immer Pflicht, kein Tunnel, meldet `https://<SPACE_HOST>` an ntfy.
 - `install.ps1`: der eine `irm | iex`-Installer (uv + Python 3.12 im Installordner, Autostart über pythonw → `web.log`).
 - `kurzbefehl.py`: baut den Kurzbefehl ohne Adresse/Code; signiert über sign.shortcuty.app, Ergebnis `Noten2Audio.shortcut` liegt im Repo. CI-Signieren mit `shortcuts sign` geht nicht (braucht iCloud).
 - `selbsttest.py`: schneller Test ohne homr gegen `beispiele/foto.musicxml`. Nach Änderungen laufen lassen.

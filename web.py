@@ -3,12 +3,14 @@
 
 Start am PC:   python web.py        dann am Handy  http://<PC-IP>:8000  öffnen
 Von unterwegs: cloudflared-Quick-Tunnel; die wechselnde Adresse steht immer unter ntfy.sh/<zugangscode>.
+Ohne PC: als Hugging Face Space (huggingface/Dockerfile), Zugangscode als Secret N2A_CODE.
 API: POST /api/umwandeln  -> liefert direkt die Audiodatei (Fehler als Text, Status 400)
      POST /api/hochladen  -> erkennt das Foto, liefert die Adresse der Job-Seite (für den iOS-Kurzbefehl)
 """
 import html
 import io
 import json
+import os
 import re
 import secrets
 import shutil
@@ -36,11 +38,14 @@ ORDNER.mkdir(exist_ok=True)
 EINSTELLUNGEN = HIER / "einstellungen.json"
 STANDARD = {"port": 8000, "soundfont": "soundfont.sf2", "jobs_behalten_tage": 7, "tunnel": True}
 TUNNEL = {"adresse": None, "prozess": None}
+SPACE = os.environ.get("SPACE_HOST")  # gesetzt auf Hugging Face Spaces: feste Adresse, kein Tunnel, kein WLAN
 SPERRE = threading.Lock()  # homr braucht viel CPU/RAM: immer nur ein Auftrag gleichzeitig
 JOB_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
 def einstellungen() -> dict:
+    if SPACE:  # Dateisystem dort ist flüchtig: Code kommt als Secret, ohne ihn ist alles gesperrt
+        return {**STANDARD, "tunnel": False, "zugangscode": os.environ.get("N2A_CODE", "")}
     try:
         cfg = json.loads(EINSTELLUNGEN.read_text(encoding="utf-8")) if EINSTELLUNGEN.exists() else {}
     except (ValueError, OSError):
@@ -53,7 +58,7 @@ def einstellungen() -> dict:
 
 
 def ueber_tunnel(request: Request) -> bool:
-    return "cf-connecting-ip" in request.headers or "cf-ray" in request.headers
+    return bool(SPACE) or "cf-connecting-ip" in request.headers or "cf-ray" in request.headers
 
 
 # ------------------------------------------------------------ Tunnel
@@ -387,8 +392,13 @@ if __name__ == "__main__":
     else:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     cfg = einstellungen()
-    port = int(cfg["port"])
-    if cfg["tunnel"]:
+    port = int(os.environ.get("PORT", cfg["port"]))
+    if SPACE:
+        TUNNEL["adresse"] = f"https://{SPACE}"
+        threading.Thread(target=melden, daemon=True).start()
+        if not cfg["zugangscode"]:
+            print("Secret N2A_CODE fehlt -> alle Anfragen gesperrt", flush=True)
+    elif cfg["tunnel"]:
         threading.Thread(target=tunnel, args=(port,), daemon=True).start()
         print(f"Für den iPhone-Kurzbefehl: https://ntfy.sh/{cfg['zugangscode']}/raw?poll=1&since=latest")
     print("noten2audio läuft. Im WLAN am Handy öffnen:")

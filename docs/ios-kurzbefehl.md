@@ -53,3 +53,20 @@ hinzufügen.
 Signieren ohne Mac: die Datei bei [sign.shortcuty.app](https://sign.shortcuty.app/) hochladen und das Ergebnis
 als `Noten2Audio.shortcut` ins Repo legen. Die Datei enthält keine Adresse und keinen Code, deshalb ist das
 Hochladen dort unbedenklich.
+
+## Ohne PC: Hugging Face Space
+
+Läuft kostenlos auf Hugging Face (CPU basic), der PC kann dann aus sein.
+
+1. Auf huggingface.co anmelden, **New Space**: SDK **Docker**, Vorlage **Blank**, Hardware **CPU basic (free)**,
+   Sichtbarkeit **Public** (der Kurzbefehl kann sich nicht anmelden; geschützt ist der Space über den Zugangscode).
+2. Im Space unter **Settings → Variables and secrets → New secret**: Name `N2A_CODE`, Wert ein neuer langer Code,
+   z. B. `n2a-` plus 24 zufällige Zeichen. Ohne dieses Secret lässt der Space niemanden rein.
+3. Unter **Files → Add file → Upload files** die Datei [`huggingface/Dockerfile`](../huggingface/Dockerfile) hochladen.
+   Der Bau dauert ein paar Minuten.
+4. Im Kurzbefehl die Adresse in der ersten Aktion auf `https://ntfy.sh/<N2A_CODE>/raw?poll=1&since=latest` ändern.
+
+Der Space meldet seine feste Adresse genauso an ntfy wie der PC. Neuer Stand von GitHub: im Space
+**Settings → Factory rebuild**. Läuft der PC mit demselben Code weiter, melden sich beide auf denselben Kanal:
+deshalb für den Space einen eigenen Code nehmen. Die ersten Erkennungen sind langsamer als am PC
+(homr lädt die Modelle, die CPU ist kleiner).
