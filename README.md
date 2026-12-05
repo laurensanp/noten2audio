@@ -54,7 +54,7 @@ python noten2audio.py foto.musicxml --erster-takt 65 --takte 65-72 --instrument 
 
 **Von überall, iPhone-Kurzbefehl:** Notenfoto teilen → „Noten → Audio“ → Takte und Tempo wählen → anhören.
 Am iPhone in Safari [Noten2Audio.shortcut](https://github.com/laurensanp/noten2audio/raw/main/Noten2Audio.shortcut)
-öffnen und den Zugangscode aus dem Installer einfügen. Der PC ist dafür über einen kostenlosen Cloudflare-Quick-Tunnel
+öffnen und die Adresse einfügen, die der Installer (oder die Startseite im WLAN) anzeigt. Der PC ist dafür über einen kostenlosen Cloudflare-Quick-Tunnel
 erreichbar, nur mit Zugangscode. Details: [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md).
 
 Einstellbar: Instrument, erster Takt, Takte, Tempo, Einzählen, notiert/klingend. Das Handy merkt sich die Werte.
