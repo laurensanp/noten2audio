@@ -16,19 +16,19 @@ Foto ─homr─▶ MusicXML ─music21─▶ Takte wählen + transponieren ─�
 Getestet mit deinem Foto: homr hat Takt 65–72 und den Anfang von „Harry in Winter“ fehlerfrei erkannt,
 inklusive Vorzeichen, Bögen, Akzenten und Dynamik (ca. 20 s auf der CPU).
 
-## Setup (Windows)
+## Installieren (Windows)
 
-```bat
-py -3.12 -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-homr --init                       :: lädt die Modelle einmalig herunter
+```powershell
+irm https://raw.githubusercontent.com/laurensanp/noten2audio/main/install.ps1 | iex
 ```
-Optional:
-- **ffmpeg** für MP3: `winget install ffmpeg`
-- **FluidSynth** für echten Hornklang: `winget install FluidSynth.FluidSynth`, dazu ein freier
-  GM-Soundfont, z. B. *FluidR3_GM.sf2* (MIT-Lizenz) oder *GeneralUser GS*. Als `soundfont.sf2`
-  neben das Skript legen, dann nimmt die Weboberfläche ihn automatisch.
+
+Installiert alles nach `%LOCALAPPDATA%
+oten2audio` (Python, Pakete, Erkennungsmodelle, ffmpeg), ohne Adminrechte,
+und startet den Server mit Windows. Nochmal ausführen: Update, Einstellungen (`einstellungen.json`: Port,
+Soundfont, wie lange Aufträge aufgehoben werden) oder Deinstallieren.
+
+Echter Hornklang statt eingebautem Synth: [FluidSynth](https://www.fluidsynth.org/) installieren und einen freien
+GM-Soundfont (z. B. *FluidR3_GM.sf2*, MIT) als `soundfont.sf2` in den Installordner legen.
 
 ## Benutzung
 
@@ -50,11 +50,14 @@ python noten2audio.py foto.musicxml --erster-takt 65 --takte 65-72 --instrument 
 
 ## Handy
 
-```bash
-python web.py
-```
-Dann am Handy im selben WLAN `http://<IP-deines-PCs>:8000` öffnen, Foto machen, Takte und Tempo eingeben
-und anhören. Die IP findest du mit `ipconfig`.
+Am Handy im selben WLAN `http://<IP-deines-PCs>:8000` öffnen (der Installer zeigt die Adresse an).
+Instrument, erster Takt, Takte, Tempo, Einzählen und notiert/klingend lassen sich einstellen und werden auf dem
+Handy gemerkt. Nach dem Ergebnis kann dieselbe Aufnahme mit anderen Takten oder anderem Tempo neu gerendert werden,
+ohne neuen Upload. iPhone-Fotos (HEIC, gedreht) werden automatisch umgewandelt.
+
+**iPhone-Kurzbefehl** (Foto teilen → Takte/Tempo eingeben → MP3): Anleitung in [docs/ios-kurzbefehl.md](docs/ios-kurzbefehl.md).
+Er nutzt `POST /api/umwandeln` (Formularfelder `foto`, `instrument`, `erster`, `takte`, `tempo`, `notiert`,
+`einzaehlen`, oder `job` statt `foto` zum Neu-Rendern). Antwort ist direkt die Audiodatei, bei Fehlern Text mit Status 400.
 
 ## Ideen zum Ausbauen
 

@@ -43,16 +43,23 @@ def erkenne(foto: Path) -> Path:
     if xml.exists() and xml.stat().st_mtime > foto.stat().st_mtime:
         print(f"Nutze vorhandene Erkennung {xml.name}")
         return xml
-    if not shutil.which("homr"):
+    # venv-Python ohne aktiviertes venv: homr liegt dann nicht im PATH, aber neben python.exe
+    homr = shutil.which("homr", path=str(Path(sys.executable).parent)) or shutil.which("homr")
+    if not homr:
         sys.exit("homr nicht gefunden: pip install 'homr[cpu]'")
-    print("Erkenne Noten mit homr (erster Lauf lädt die Modelle, ~1 Min.) …")
-    subprocess.run(["homr", str(foto)], check=True)
+    print("Erkenne Noten mit homr (erster Lauf lädt die Modelle, ~1 Min.) …", flush=True)
+    r = subprocess.run([homr, str(foto)])
+    if r.returncode or not xml.exists():
+        sys.exit("Keine Noten erkannt. Foto gerade, scharf und hell aufnehmen, nur eine Stimme im Bild.")
     return xml
 
 
 # -------------------------------------------------------- 2. Auswahl
 def lade(xml: Path, erster: int) -> stream.Part:
-    part = converter.parse(xml).parts[0]
+    parts = converter.parse(xml).parts
+    if not parts or not parts[0].getElementsByClass(stream.Measure):
+        sys.exit("In der Erkennung stehen keine Takte.")
+    part = parts[0]
     if erster != 1:  # Taktnummern ans Notenblatt anpassen
         for m in part.getElementsByClass(stream.Measure):
             m.number += erster - 1
@@ -68,8 +75,15 @@ def liste(part):
 def auswahl(part, takte: str | None):
     if not takte:
         return part
-    von, bis = map(int, takte.split("-")) if "-" in takte else (int(takte),) * 2
-    return part.measures(von, bis)
+    try:
+        von, bis = map(int, takte.split("-")) if "-" in takte else (int(takte),) * 2
+    except ValueError:
+        sys.exit(f"Takte '{takte}' verstehe ich nicht. Beispiel: 65-72 oder 65")
+    nummern = [m.number for m in part.getElementsByClass(stream.Measure)]
+    teil = part.measures(von, bis)
+    if von > bis or not teil.recurse().notesAndRests:
+        sys.exit(f"Takte {takte} gibt es nicht. Erkannt: Takt {min(nummern)} bis {max(nummern)}")
+    return teil
 
 
 # --------------------------------------------------------- 3. Audio
@@ -117,7 +131,7 @@ def synth(ev, bpm, klicks, sr=44100):
     for d, g in [(.031, .3), (.047, .25), (.073, .2), (.11, .15)]:
         i = int(d * sr); hall[i:] += y[:-i] * g
     y += hall
-    return y / (np.abs(y).max() * 1.1), sr
+    return y / (max(np.abs(y).max(), 1e-9) * 1.1), sr
 
 
 def klicks_audio(bpm, n, sr=44100):
@@ -146,6 +160,9 @@ def taktlaenge(part):
 
 # --------------------------------------------------------------- main
 def main():
+    for s in (sys.stdout, sys.stderr):  # Windows-Konsole (cp1252) kann "‧" und Umlaute sonst nicht
+        if s and hasattr(s, "reconfigure"):
+            s.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Notenfoto -> Hörbeispiel (lokal, Open Source)")
     ap.add_argument("eingabe", type=Path, help="Foto/PDF-Seite (jpg/png) oder MusicXML")
     ap.add_argument("--instrument", default="c", choices=INSTRUMENTE)
@@ -158,6 +175,10 @@ def main():
     ap.add_argument("--liste", action="store_true", help="erkannte Takte anzeigen und beenden")
     ap.add_argument("-o", "--ausgabe", type=Path, help="Ausgabe-Basisname")
     a = ap.parse_args()
+    if not 20 <= a.tempo <= 400:
+        sys.exit("Tempo muss zwischen 20 und 400 liegen.")
+    if not a.eingabe.exists():
+        sys.exit(f"Datei nicht gefunden: {a.eingabe}")
 
     xml = a.eingabe if a.eingabe.suffix.lower() in (".musicxml", ".xml", ".mxl") else erkenne(a.eingabe)
     part = lade(xml, a.erster_takt)
@@ -177,17 +198,19 @@ def main():
     wav, mid = Path(f"{basis}.wav"), Path(f"{basis}.mid")
 
     teil.write("midi", fp=mid)
-    sf = a.soundfont
-    if sf and shutil.which("fluidsynth"):
+    sf, y = a.soundfont, None
+    if sf and shutil.which("fluidsynth") and sf.exists():
         roh = Path(f"{basis}_roh.wav")
-        subprocess.run(["fluidsynth", "-ni", "-g", "0.8", "-T", "wav", "-O", "s16", "-r", "44100",
-                        "-F", str(roh), str(sf), str(mid)], check=True, capture_output=True)
-        y, sr = lies_wav(roh); roh.unlink()
-        y = np.concatenate([klicks_audio(a.tempo / schlag, klicks, sr), y])
-        y /= np.abs(y).max() * 1.1
-    else:
+        r = subprocess.run(["fluidsynth", "-ni", "-g", "0.8", "-T", "wav", "-O", "s16", "-r", "44100",
+                            "-F", str(roh), str(sf), str(mid)], capture_output=True)
+        if r.returncode == 0 and roh.exists():
+            y, sr = lies_wav(roh)
+            y = np.concatenate([klicks_audio(a.tempo / schlag, klicks, sr), y])
+            y /= max(np.abs(y).max(), 1e-9) * 1.1
+        roh.unlink(missing_ok=True)
+    if y is None:
         if sf:
-            print("FluidSynth nicht gefunden -> eingebauter Synth")
+            print("FluidSynth/Soundfont nicht nutzbar -> eingebauter Synth")
         y, sr = synth(ereignisse(teil), a.tempo / schlag, klicks)
     with wave.open(str(wav), "w") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)

@@ -3,3 +3,5 @@ __pycache__/
 *.wav
 *.mid
 soundfont.sf2
+einstellungen.json
+web.log

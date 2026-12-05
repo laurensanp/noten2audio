@@ -4,3 +4,5 @@ numpy
 fastapi
 uvicorn
 python-multipart
+pillow<13  # homr verlangt <13
+pillow-heif<2  # iPhone-HEIC

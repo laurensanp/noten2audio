@@ -13,8 +13,12 @@ Foto ─homr─▶ <foto>.musicxml (Cache) ─music21─▶ Takte wählen, trans
 - `noten2audio.py`: CLI und die gesamte Pipeline. Funktionen: `erkenne` (homr-Aufruf, Cache über mtime),
   `lade` (Taktnummern über `--erster-takt` verschieben), `liste`, `auswahl`, `ereignisse`
   (Noten → (midi, Viertel, Lautstärke, Akzent, gebunden)), `synth`, `klicks_audio`, `taktlaenge`.
-- `web.py`: FastAPI-Oberfläche fürs Handy im WLAN. Ruft `noten2audio.py` als Subprozess auf,
-  Jobs liegen in `%TEMP%/noten2audio/<uuid>/`. Wenn ein `soundfont.sf2` neben dem Skript liegt, wird er genutzt.
+- `web.py`: FastAPI-Oberfläche + `/api/umwandeln` (iOS-Kurzbefehl, siehe `docs/ios-kurzbefehl.md`). Ruft
+  `noten2audio.py` als Subprozess auf, immer nur einer gleichzeitig (Lock). Jobs liegen in `%TEMP%/noten2audio/<uuid>/`,
+  das Foto wird dort als `foto.jpg` normalisiert (EXIF-Drehung, HEIC über pillow-heif); `job=<uuid>` rendert neu ohne Upload.
+  Einstellungen in `einstellungen.json` (Port, Soundfont, Aufbewahrung), wird beim Start angelegt.
+- `install.ps1`: der eine `irm | iex`-Installer (uv + Python 3.12 im Installordner, Autostart über pythonw → `web.log`).
+- `selbsttest.py`: schneller Test ohne homr gegen `beispiele/foto.musicxml`. Nach Änderungen laufen lassen.
 - `beispiele/`: Testfoto (Hornstimme, Takt 65–72 + Anfang „Harry in Winter“), homr-Ergebnis, MP3s.
 
 ## Wichtige Details / Stolperfallen
@@ -26,6 +30,8 @@ Foto ─homr─▶ <foto>.musicxml (Cache) ─music21─▶ Takte wählen, trans
   Das bestimmt die Zahl der Einzähl-Klicks.
 - **Mehrtaktpausen**: homr liest „8“ als einen Ganztakt-Pausentakt → Taktnummern danach stimmen nicht. Offenes Problem.
 - Mehrere Stücke auf einem Foto landen in einer Stimme. Bei Satzwechseln ändern sich Tonart/Taktart mitten in der Stimme.
+- Ausgaben laufen über UTF-8 (`reconfigure` in `main`), sonst stirbt `--liste` in der Windows-Konsole an „‧“.
+- Pillow muss <13 bleiben (homr).
 - music21 schreibt Bes als `B-3`, nicht als `Bb3`.
 - homr braucht Python ≥ 3.11 (getestet mit 3.12). oemer wurde verworfen, weil es mit aktuellem numpy und onnxruntime abstürzt.
 
