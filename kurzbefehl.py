@@ -49,7 +49,8 @@ def bauen() -> dict:
         # URL-Felder sind Textfelder: immer als Token-String, auch wenn fest oder nur eine Variable
         aktion("url", KANAL, WFURLActionURL=text("https://ntfy.sh/DEIN-CODE/raw?poll=1&since=latest")),
         aktion("downloadurl", ANTWORT, WFURL=text(ausgabe(KANAL, "URL")), WFHTTPMethod="GET", ShowHeaders=False),
-        aktion("detect.link", ZIEL, WFInput=variable(ausgabe(ANTWORT, "Contents of URL"))),
+        # „URLs aus Eingabe“ hat ein Textfeld: nackte Variable bleibt grau/leer, Token-String verbindet
+        aktion("detect.link", ZIEL, WFInput=text(ausgabe(ANTWORT, "Contents of URL"))),
         aktion("image.convert", BILD, WFImageFormat="JPEG", WFImagePreserveMetadata=True,
                WFInput=variable({"Type": "ExtensionInput"})),
         # Foto als ganzer Body (Typ „Datei“): ohne Advanced=True ignoriert iOS die Methode
