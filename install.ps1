@@ -80,9 +80,11 @@ function Show-Adressen {
     if (Test-Path $cfg) {
         $code = (Get-Content $cfg -Raw | ConvertFrom-Json).zugangscode
         Write-Host ''
-        Write-Host "Von unterwegs (iPhone-Kurzbefehl): Zugangscode  $code" -ForegroundColor Green
-        Write-Host '  Kurzbefehl am iPhone in Safari öffnen und den Code beim Hinzufügen einfügen:'
-        Write-Host "  https://github.com/$Repo/raw/main/Noten2Audio.shortcut"
+        Write-Host 'iPhone-Kurzbefehl (geht auch unterwegs):' -ForegroundColor Green
+        Write-Host "  1. Am iPhone in Safari öffnen: https://github.com/$Repo/raw/main/Noten2Audio.shortcut"
+        Write-Host "  2. Beim Hinzufügen diese Adresse einfügen (geheim halten):"
+        Write-Host "     https://ntfy.sh/$code/raw?poll=1&since=latest"
+        Write-Host '     Steht auch auf der Startseite im WLAN unter "iPhone-Kurzbefehl einrichten".' 
     }
 }
 

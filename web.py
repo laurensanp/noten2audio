@@ -88,7 +88,9 @@ def melden():
             continue
         if adresse != gemeldet or time.time() - zuletzt > 3600:
             try:
-                urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{code}", data=adresse.encode()),
+                # fertige Upload-Adresse: der Kurzbefehl setzt selbst nichts zusammen (iOS mag Text in URLs nicht)
+                ziel = f"{adresse}/api/hochladen?k={urllib.parse.quote(code)}"
+                urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{code}", data=ziel.encode()),
                                        timeout=20).close()
                 gemeldet, zuletzt = adresse, time.time()
             except OSError as e:
@@ -309,10 +311,17 @@ def optionen():
 
 
 @app.get("/", response_class=HTMLResponse)
-def start():
+def start(request: Request):
+    kanal = ""
+    if not ueber_tunnel(request):  # nur im WLAN: Adresse für den iPhone-Kurzbefehl zum Kopieren
+        url = f"https://ntfy.sh/{einstellungen()['zugangscode']}/raw?poll=1&since=latest"
+        kanal = (f"<details><summary>iPhone-Kurzbefehl einrichten</summary><p>Beim Hinzufügen diese Adresse einfügen "
+                 f"(geheim halten):</p><input readonly value='{html.escape(url)}' onclick='this.select()'>"
+                 "<p><a href='https://github.com/laurensanp/noten2audio/raw/main/Noten2Audio.shortcut'>"
+                 "Kurzbefehl laden</a></p></details>")
     return (KOPF + "<h1>🎵 Noten → Audio</h1><form action=/umwandeln method=post enctype=multipart/form-data>"
             "<label>Foto <input type=file name=foto accept='image/*' required></label>"
-            + FELDER.replace("{opts}", optionen()) + "</form>" + MERKEN)
+            + FELDER.replace("{opts}", optionen()) + "</form>" + MERKEN + kanal)
 
 
 @app.post("/umwandeln", response_class=HTMLResponse)
@@ -368,7 +377,7 @@ if __name__ == "__main__":
     port = int(cfg["port"])
     if cfg["tunnel"]:
         threading.Thread(target=tunnel, args=(port,), daemon=True).start()
-        print(f"Zugangscode für unterwegs: {cfg['zugangscode']}")
+        print(f"Für den iPhone-Kurzbefehl: https://ntfy.sh/{cfg['zugangscode']}/raw?poll=1&since=latest")
     print("noten2audio läuft. Im WLAN am Handy öffnen:")
     for ip in lan_ips():
         print(f"  http://{ip}:{port}")

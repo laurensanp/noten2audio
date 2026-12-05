@@ -1,8 +1,8 @@
 """Baut den iOS-Kurzbefehl „Noten → Audio“ als unsignierte .shortcut-Datei (binäre plist).
 
-Der Kurzbefehl kennt keine Server-Adresse: Er holt die aktuelle Tunnel-Adresse bei ntfy.sh/<zugangscode>,
-lädt das Foto hoch und öffnet die Seite, die der Server zurückgibt. Alles andere passiert auf dem Server.
-Den Zugangscode fragt iOS beim Import ab, er steht also nicht in der Datei. Deshalb darf sie zum Signieren
+Der Kurzbefehl kennt keine Server-Adresse: Er holt die fertige Upload-Adresse bei ntfy.sh/<zugangscode>,
+lädt das Foto dorthin hoch und öffnet die Seite, die der Server zurückgibt. Alles andere passiert auf dem Server.
+Die ntfy-Adresse (mit Zugangscode) fragt iOS beim Import ab, er steht also nicht in der Datei. Deshalb darf sie zum Signieren
 an einen fremden Dienst (sign.shortcuty.app), das Ergebnis liegt als Noten2Audio.shortcut im Repo.
 
   python kurzbefehl.py [ziel.shortcut]
@@ -42,16 +42,16 @@ def aktion(ident, uid=None, **params):
 
 
 def bauen() -> dict:
-    CODE, KANAL, ADRESSE, BILD, SEITE = (str(uuid.uuid4()).upper() for _ in range(5))
-    code = ausgabe(CODE, "Text")
+    # Nur reine URL-Variablen in URL-Feldern: Text-Variablen dort scheitern auf neuem iOS
+    # mit „keine Konvertierung von formatierter Text in URL“.
+    KANAL, ANTWORT, ZIEL, BILD, SEITE = (str(uuid.uuid4()).upper() for _ in range(5))
     aktionen = [
-        aktion("gettext", CODE, WFTextActionText="Zugangscode"),
-        aktion("downloadurl", KANAL, WFURL=text("https://ntfy.sh/", code, "/raw?poll=1&since=latest"),
-               WFHTTPMethod="GET", ShowHeaders=False),
-        aktion("detect.link", ADRESSE, WFInput=variable(ausgabe(KANAL, "Contents of URL"))),
+        aktion("url", KANAL, WFURLActionURL="https://ntfy.sh/DEIN-CODE/raw?poll=1&since=latest"),
+        aktion("downloadurl", ANTWORT, WFURL=variable(ausgabe(KANAL, "URL")), WFHTTPMethod="GET", ShowHeaders=False),
+        aktion("detect.link", ZIEL, WFInput=variable(ausgabe(ANTWORT, "Contents of URL"))),
         aktion("image.convert", BILD, WFImageFormat="JPEG", WFImagePreserveMetadata=True,
                WFInput=variable({"Type": "ExtensionInput"})),
-        aktion("downloadurl", SEITE, WFURL=text(ausgabe(ADRESSE, "URLs"), "/api/hochladen?k=", code),
+        aktion("downloadurl", SEITE, WFURL=variable(ausgabe(ZIEL, "URLs")),
                WFHTTPMethod="POST", WFHTTPBodyType="Form", ShowHeaders=False,
                WFFormValues={"Value": {"WFDictionaryFieldValueItems": [
                    {"WFItemType": 5, "WFKey": text("foto"),
@@ -71,8 +71,9 @@ def bauen() -> dict:
         "WFWorkflowNoInputBehavior": {"Name": "WFWorkflowNoInputBehaviorAskForInput",
                                       "Parameters": {"ItemClass": "WFPhotoMediaContentItem"}},
         "WFWorkflowImportQuestions": [
-            {"ActionIndex": 0, "Category": "Parameter", "ParameterKey": "WFTextActionText",
-             "Text": "Zugangscode (zeigt der Installer an, beginnt mit n2a-)", "DefaultValue": ""},
+            {"ActionIndex": 0, "Category": "Parameter", "ParameterKey": "WFURLActionURL",
+             "Text": "Adresse aus dem Installer bzw. von der Startseite im WLAN (https://ntfy.sh/n2a-…)",
+             "DefaultValue": "https://ntfy.sh/DEIN-CODE/raw?poll=1&since=latest"},
         ],
         "WFWorkflowHasShortcutInputVariables": True,
         "WFQuickActionSurfaces": [],
@@ -85,6 +86,6 @@ if __name__ == "__main__":
     ziel.write_bytes(plistlib.dumps(daten, fmt=plistlib.FMT_BINARY))
     zurueck = plistlib.loads(ziel.read_bytes())
     assert [a["WFWorkflowActionIdentifier"].rsplit(".", 1)[-1] for a in zurueck["WFWorkflowActions"]] == \
-        ["gettext", "downloadurl", "link", "convert", "downloadurl", "openurl"]
+        ["url", "downloadurl", "link", "convert", "downloadurl", "openurl"]
     assert "n2a-" not in ziel.read_bytes().decode("latin-1").replace("beginnt mit n2a-", "")  # kein Code in der Datei
     print(f"-> {ziel}")
