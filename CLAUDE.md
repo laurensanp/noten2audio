@@ -18,7 +18,6 @@ Foto ─homr─▶ <foto>.musicxml (Cache) ─music21─▶ Takte wählen, trans
   das Foto wird dort als `foto.jpg` normalisiert (EXIF-Drehung, HEIC über pillow-heif); `job=<uuid>` rendert neu ohne Upload.
   Einstellungen in `einstellungen.json` (Port, Soundfont, Aufbewahrung), wird beim Start angelegt.
 - `install.ps1`: der eine `irm | iex`-Installer (uv + Python 3.12 im Installordner, Autostart über pythonw → `web.log`).
-- `kurzbefehl.py`: baut den iOS-Kurzbefehl als plist; `.github/workflows/kurzbefehl.yml` signiert ihn auf macOS (`shortcuts sign`) und lädt ihn ins Release `kurzbefehl`.
 - `selbsttest.py`: schneller Test ohne homr gegen `beispiele/foto.musicxml`. Nach Änderungen laufen lassen.
 - `beispiele/`: Testfoto (Hornstimme, Takt 65–72 + Anfang „Harry in Winter“), homr-Ergebnis, MP3s.
 
