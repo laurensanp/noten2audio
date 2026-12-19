@@ -7,6 +7,7 @@ Ohne PC: als Hugging Face Space (huggingface/Dockerfile), Zugangscode als Secret
 API: POST /api/umwandeln  -> liefert direkt die Audiodatei (Fehler als Text, Status 400)
      POST /api/hochladen  -> erkennt das Foto, liefert die Adresse der Job-Seite (für den iOS-Kurzbefehl)
 """
+__version__ = "1.0.0"
 import html
 import io
 import json

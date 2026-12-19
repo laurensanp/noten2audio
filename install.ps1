@@ -24,7 +24,7 @@ function New-Link($Pfad, $Ziel, $Argumente) {
     $l.TargetPath = $Ziel; $l.Arguments = $Argumente; $l.WorkingDirectory = $Dir; $l.Save()
 }
 
-function Install-App {
+function Install-App([switch]$OhneStart) {
     New-Item -ItemType Directory -Force $Dir | Out-Null
     $tmp = Join-Path $env:TEMP "$Name-setup"
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -63,7 +63,7 @@ function Install-App {
 
     New-Link $Startup $PyW "`"$Dir\web.py`""
     New-Link $Menu 'http://localhost:8000' ''
-    Start-Process $PyW "`"$Dir\web.py`"" -WorkingDirectory $Dir -WindowStyle Hidden
+    if (-not $OhneStart) { Start-Process $PyW "`"$Dir\web.py`"" -WorkingDirectory $Dir -WindowStyle Hidden }
 }
 
 function Show-Adressen {
@@ -92,7 +92,7 @@ if (Test-Path (Join-Path $Dir 'web.py')) {
     Write-Host "$Name ist installiert."
     Write-Host '[1] Update  [2] Settings  [3] Uninstall  [0] Cancel'
     switch (Read-Host 'Auswahl') {
-        '1' { Stop-Server; Install-App; Show-Adressen }
+        '1' { Stop-Server; Install-App -OhneStart; Write-Host 'Aktualisiert. Der Server bleibt aus, starten mit dem Autostart-Link oder im Leitstand.'; Show-Adressen }
         '2' {
             $cfg = Join-Path $Dir 'einstellungen.json'
             if (-not (Test-Path $cfg)) { '{ "port": 8000, "soundfont": "soundfont.sf2", "jobs_behalten_tage": 7 }' | Set-Content $cfg -Encoding utf8 }
